@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive 3D Chromosome Model</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0f172a; }
+        canvas { display: block; }
+    </style>
+</head>
+<body class="text-white font-sans selection:bg-teal-500">
+
+    <div class="absolute top-5 left-5 z-10 pointer-events-none">
+        <h1 class="text-3xl font-extrabold tracking-wider text-teal-400 drop-shadow-md">CHROMOSOME 3D</h1>
+        <p class="text-sm text-slate-400 mt-1">Click/Touch a part to isolate and identify it</p>
+    </div>
+
+    <div id="info-box" class="absolute bottom-10 left-1/2 -translate-x-1/2 z-10 bg-slate-900/80 backdrop-blur-md border border-teal-500/30 px-6 py-4 rounded-xl text-center min-w-[280px] shadow-2xl transition-all duration-300 transform scale-95 opacity-0 pointer-events-none">
+        <h2 id="part-name" class="text-xl font-bold text-teal-300 uppercase tracking-wide">Part Name</h2>
+        <p id="part-desc" class="text-sm text-slate-300 mt-1">Description will appear here.</p>
+    </div>
+
+    <div class="absolute bottom-4 right-5 z-10 text-xs tracking-widest text-slate-500 font-mono">
+        CONCEPT & DESIGN BY: <span class="text-teal-400 font-bold">SRIJAN</span>
+    </div>
+
+    <script>
+        // --- Scene Setup ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0f172a);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, 12);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // --- Lighting ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight1 = new THREE.DirectionalLight(0x2dd4bf, 0.8); // Teal light
+        dirLight1.position.set(5, 10, 7);
+        scene.add(dirLight1);
+
+        const dirLight2 = new THREE.DirectionalLight(0xa855f7, 0.5); // Purple light
+        dirLight2.position.set(-5, -10, -7);
+        scene.add(dirLight2);
+
+        // --- Chromosome Parts Creation ---
+        const chromosomeGroup = new THREE.Group();
+        scene.add(chromosomeGroup);
+
+        // Materials
+        const chromatidMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.1 });
+        const centromereMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.2 });
+        const telomereMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+
+        // Descriptions Data
+        const partData = {
+            "Top Left Chromatid": "P-arm (Short arm) section. Contains tightly packed DNA molecules.",
+            "Bottom Left Chromatid": "Q-arm (Long arm) section. Carries the majority of the genetic code.",
+            "Top Right Chromatid": "Sister Chromatid (P-arm). Identical copy of the left arm joined at the center.",
+            "Bottom Right Chromatid": "Sister Chromatid (Q-arm). Identical copy of the long arm.",
+            "Centromere": "The specialized DNA sequence that links the sister chromatids together.",
+            "Top Left Telomere": "Caps at the end of DNA strands that protect chromosomes from degradation.",
+            "Top Right Telomere": "Protective cap preventing the chromosome ends from fusing with neighbors.",
+            "Bottom Left Telomere": "Terminal region of the Q-arm, crucial for maintaining cellular stability.",
+            "Bottom Right Telomere": "Terminal region of the right Q-arm, shortens progressively with cell aging."
+        };
+
+        const clickableObjects = [];
+
+        function createPart(geometry, material, name, defaultPos, targetPos) {
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.copy(defaultPos);
+            mesh.name = name;
+            
+            // Custom properties for interaction animation
+            mesh.userData = {
+                defaultPos: defaultPos.clone(),
+                targetPos: targetPos.clone(),
+                isIsolated: false,
+                currentProgress: 0
+            };
+            
+            chromosomeGroup.add(mesh);
+            clickableObjects.push(mesh);
+        }
+
+        // 1. Centromere (Center Sphere)
+        createPart(
+            new THREE.SphereGeometry(0.7, 32, 32), 
+            centromereMat, 
+            "Centromere", 
+            new THREE.Vector3(0, 0, 0), 
+            new THREE.Vector3(0, 0, 2)
+        );
+
+        // Chromatid Arm Geometries
+        const shortArmGeo = new THREE.CylinderGeometry(0.4, 0.4, 3, 32);
+        const longArmGeo = new THREE.CylinderGeometry(0.4, 0.4, 4.5, 32);
+        const telomereGeo = new THREE.SphereGeometry(0.42, 32, 16, 0, Math.PI*2, 0, Math.PI/2);
+
+        // 2. Left Chromatid - Top (P-Arm)
+        createPart(shortArmGeo, chromatidMat, "Top Left Chromatid", new THREE.Vector3(-0.8, 1.8, 0), new THREE.Vector3(-2.5, 2.5, 0));
+        createPart(telomereGeo, telomereMat, "Top Left Telomere", new THREE.Vector3(-0.8, 3.3, 0), new THREE.Vector3(-2.5, 4.0, 0));
+
+        // 3. Left Chromatid - Bottom (Q-Arm)
+        createPart(longArmGeo, chromatidMat, "Bottom Left Chromatid", new THREE.Vector3(-0.8, -2.55, 0), new THREE.Vector3(-2.5, -3.5, 0));
+        const bLeftTelGeo = telomereGeo.clone().rotateX(Math.PI);
+        createPart(bLeftTelGeo, telomereMat, "Bottom Left Telomere", new THREE.Vector3(-0.8, -4.8, 0), new THREE.Vector3(-2.5, -5.75, 0));
+
+        // 4. Right Chromatid - Top (P-Arm)
+        createPart(shortArmGeo, chromatidMat, "Top Right Chromatid", new THREE.Vector3(0.8, 1.8, 0), new THREE.Vector3(2.5, 2.5, 0));
+        createPart(telomereGeo, telomereMat, "Top Right Telomere", new THREE.Vector3(0.8, 3.3, 0), new THREE.Vector3(2.5, 4.0, 0));
+
+        // 5. Right Chromatid - Bottom (Q-Arm)
+        createPart(longArmGeo, chromatidMat, "Bottom Right Chromatid", new THREE.Vector3(0.8, -2.55, 0), new THREE.Vector3(2.5, -3.5, 0));
+        const bRightTelGeo = telomereGeo.clone().rotateX(Math.PI);
+        createPart(bRightTelGeo, telomereMat, "Bottom Right Telomere", new THREE.Vector3(0.8, -4.8, 0), new THREE.Vector3(2.5, -5.75, 0));
+
+
+        // --- Raycasting for Touch/Click Interaction ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const infoBox = document.getElementById('info-box');
+        const partNameEl = document.getElementById('part-name');
+        const partDescEl = document.getElementById('part-desc');
+
+        function onInteraction(event) {
+            // Support both mouse clicks and touch taps
+            const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+            const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(clickableObjects);
+
+            if (intersects.length > 0) {
+                const clickedObj = intersects[0].object;
+                
+                // Toggle state
+                clickedObj.userData.isIsolated = !clickedObj.userData.isIsolated;
+
+                if (clickedObj.userData.isIsolated) {
+                    // Put down info text
+                    partNameEl.innerText = clickedObj.name;
+                    partDescEl.innerText = partData[clickedObj.name] || "";
+                    infoBox.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
+                    infoBox.classList.add('opacity-100', 'scale-100');
+                    
+                    // Reset all other parts to normal if one is selected
+                    clickableObjects.forEach(obj => {
+                        if(obj !== clickedObj) obj.userData.isIsolated = false;
+                    });
+                } else {
+                    // Hide UI if toggled off
+                    infoBox.classList.remove('opacity-100', 'scale-100');
+                    infoBox.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                }
+            } else {
+                // Clicked on empty space: reset all
+                clickableObjects.forEach(obj => obj.userData.isIsolated = false);
+                infoBox.classList.remove('opacity-100', 'scale-100');
+                infoBox.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+            }
+        }
+
+        window.addEventListener('click', onInteraction);
+        window.addEventListener('touchstart', onInteraction);
+
+
+        // --- Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Subtle rotation of the whole group when no part is isolated
+            let anyIsolated = clickableObjects.some(obj => obj.userData.isIsolated);
+            if (!anyIsolated) {
+                chromosomeGroup.rotation.y += 0.005;
+                chromosomeGroup.rotation.x = THREE.MathUtils.lerp(chromosomeGroup.rotation.x, 0, 0.05);
+            } else {
+                // Slowly ease model back to flat orientation for easy viewing when a part is out
+                chromosomeGroup.rotation.y = THREE.MathUtils.lerp(chromosomeGroup.rotation.y, 0, 0.05);
+            }
+
+            // Animate pieces moving smoothly in and out
+            clickableObjects.forEach(obj => {
+                const ud = obj.userData;
+                const targetProgress = ud.isIsolated ? 1 : 0;
+                // Smooth interpolation lerp
+                ud.currentProgress = THREE.MathUtils.lerp(ud.currentProgress, targetProgress, 0.1);
+                
+                obj.position.lerpVectors(ud.defaultPos, ud.targetPos, ud.currentProgress);
+                
+                // Add an emissive pulse effect when selected
+                if(ud.isIsolated) {
+                    obj.material.emissive = new THREE.Color(0x111827).multiplyScalar(ud.currentProgress);
+                } else {
+                    obj.material.emissive = new THREE.Color(0x000000);
+                }
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Handle window resizing
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
